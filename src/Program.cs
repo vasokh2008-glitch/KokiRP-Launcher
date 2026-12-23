@@ -24,6 +24,7 @@ namespace KokiRP
         readonly TextBox name = new TextBox(), address = new TextBox();
         readonly Label folderLabel = new Label(), status = new Label();
         readonly Button change = new Button(), play = new Button();
+        readonly CheckBox test = new CheckBox();
         readonly Panel bar = new Panel(), fill = new Panel();
         readonly string manifestUrl;
         string folder;
@@ -49,6 +50,12 @@ namespace KokiRP
             Font = new Font("Bahnschrift", 11);
 
             Add(new Label { Text = "KokiRP", Font = new Font("Bahnschrift", 40, FontStyle.Bold), AutoSize = true }, 32, 20);
+
+            test.Text = "Test version (may crash)";
+            test.AutoSize = true;
+            test.Visible = false;
+            test.Checked = Registry.GetValue(OwnKey, "Test", 0) as int? == 1;
+            Add(test, 480, 44);
 
             // The name field is a licence plate.
             Add(new Label { Text = "Your character's name, like Koki_Beridze", ForeColor = Mist, AutoSize = true }, 40, 112);
@@ -162,6 +169,7 @@ namespace KokiRP
         {
             Report("Checking for updates", 0);
             manifest = await installer.GetManifest(manifestUrl);
+            test.Visible = manifest.testFiles.Count > 0;
             if (!await installer.UpdateLauncher(Application.ExecutablePath, manifest.launcher)) return false;
             Process.Start(Application.ExecutablePath);
             Close();
@@ -205,6 +213,7 @@ namespace KokiRP
 
                 Registry.SetValue(SampKey, "PlayerName", name.Text);
                 Registry.SetValue(OwnKey, "Server", server ?? "");
+                Registry.SetValue(OwnKey, "Test", test.Checked ? 1 : 0);
                 // Also here, because the launcher may have been open since before an update.
                 if (await Refresh()) return;
                 if (Installer.HasOtherSamp(folder, manifest) && MessageBox.Show(this,
@@ -215,7 +224,7 @@ namespace KokiRP
                     return;
                 }
                 await installer.InstallSamp(folder, manifest.samp);
-                await installer.SyncPack(folder, manifest.files);
+                await installer.SyncPack(folder, manifest.FilesFor(test.Checked));
 
                 Registry.SetValue(SampKey, "gta_sa_exe", Path.Combine(folder, "gta_sa.exe"));
                 if (server == null) { Report("Everything is installed. To play, paste the server address you were given.", 100); return; }
@@ -226,7 +235,7 @@ namespace KokiRP
 
         async System.Threading.Tasks.Task Guard(Func<System.Threading.Tasks.Task> work)
         {
-            play.Enabled = change.Enabled = name.Enabled = address.Enabled = false;
+            play.Enabled = test.Enabled = change.Enabled = name.Enabled = address.Enabled = false;
             try { await work(); }
             catch (PlayerException e) { Report(e.Message, 0); }
             catch (UnauthorizedAccessException e)
@@ -237,7 +246,7 @@ namespace KokiRP
             catch (WebException) { Report("The download stopped. Check your internet connection and try again.", 0); }
             catch (Win32Exception e) when (e.NativeErrorCode == 1223) { Report("Windows needs your permission for this. Try again and choose Yes.", 0); }
             catch (Exception e) { Report(e.Message, 0); }
-            finally { if (!IsDisposed) play.Enabled = change.Enabled = name.Enabled = address.Enabled = true; }
+            finally { if (!IsDisposed) play.Enabled = test.Enabled = change.Enabled = name.Enabled = address.Enabled = true; }
         }
 
         void RestartAsAdmin()

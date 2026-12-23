@@ -23,7 +23,14 @@ namespace KokiRP
         public string server;
         public SampClient samp;
         public Download launcher;
-        public List<PackFile> files;
+        public List<PackFile> files, testFiles;
+
+        // The test version is the normal files with the test ones on top.
+        public List<PackFile> FilesFor(bool test)
+        {
+            if (!test) return files;
+            return files.Where(f => !testFiles.Any(t => t.path.Equals(f.path, StringComparison.OrdinalIgnoreCase))).Concat(testFiles).ToList();
+        }
     }
 
     public class Installer

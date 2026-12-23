@@ -78,6 +78,14 @@ static class Test
         await i.SyncPack(Game, new List<PackFile> { Pack("vorbisFile.dll", "our loader 2 *.asi") });
         Check(Read("vorbisFile.dll") == "our loader 2 *.asi", "updates its own mod loader");
 
+        var m = new Manifest { files = new List<PackFile> { Pack("vehskin.asi", "normal"), Pack("b.txt", "b") }, testFiles = new List<PackFile> { Pack("VEHSKIN.asi", "test"), Pack("extra.txt", "x") } };
+        await i.SyncPack(Game, m.FilesFor(false));
+        Check(Read("vehskin.asi") == "normal" && Read("extra.txt") == null, "normal players don't get test files");
+        await i.SyncPack(Game, new List<PackFile>(m.FilesFor(true).ConvertAll(f => { f.path = f.path.ToLowerInvariant(); return f; })));
+        Check(Read("vehskin.asi") == "test" && Read("b.txt") == "b" && Read("extra.txt") == "x", "the test version goes on top of the normal files");
+        await i.SyncPack(Game, m.FilesFor(false));
+        Check(Read("vehskin.asi") == "normal" && Read("extra.txt") == null, "leaving the test version puts the normal files back");
+
         var exe = Path.Combine(Dir, "launcher.exe");
         File.WriteAllText(exe, "old");
         var latest = Pack("", "new");
