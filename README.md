@@ -1,0 +1,18 @@
+# KokiRP Launcher
+
+Players download `KokiRP-Launcher.exe` from the Releases page, pick their own GTA San Andreas 1.0 US folder, and click the button. It installs SA-MP, installs or updates the KokiRP files, and joins the server.
+
+## Changing what players get
+
+Push to `main`. Players get the change the next time they start the launcher.
+
+- **Mods and cars:** put files in `pack/` the way they sit in the GTA folder. `pack/modloader/colt/colt.dff` lands in `modloader/colt/colt.dff`. Files over 100 MB don't fit on GitHub this way.
+- **Removing a file:** delete it from `pack/`. The launcher removes it for players and puts back any file it replaced.
+- **Server address:** `server` in `config.json`, like `203.0.113.5:7777`. While it is empty, the launcher installs everything but doesn't join.
+- **SA-MP version:** `samp` in `config.json`. SA-MP's licence forbids sharing its files, so the launcher runs the original installer from a mirror and checks its hash.
+
+This repository must be public, or players can't download from it. Never put GTA's own files, passwords or the server scripts here.
+
+## Building
+
+`dotnet build src -c Release`, and `dotnet run --project test` for the tests (on Linux: build, then run with `mono`).

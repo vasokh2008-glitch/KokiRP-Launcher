@@ -1,0 +1,8 @@
+{
+  "server": "",
+  "samp": {
+    "url": "https://raw.githubusercontent.com/Goodup302/sa-mp-0.3.DL-R1/75989351e99a5f88130517d96e2fd19d1a78bc66/sa-mp-0.3.DL-R1-install.exe",
+    "sha256": "fddbef743914d6a4a8d9b9895f219864bbb238a447bf36b8a8d652e303d78acb",
+    "dllSha256": "bccdb297464bd382625635be25585df07a8fa6668bc0015650708e3eb4ffcd4b"
+  }
+}

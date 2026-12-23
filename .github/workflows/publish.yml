@@ -1,0 +1,27 @@
+name: Publish
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: publish
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build src -c Release -o dist/exe
+      - run: python3 build.py dist/exe/KokiRP-Launcher.exe dist "https://github.com/$GITHUB_REPOSITORY/releases/download/live"
+      - name: Upload
+        run: |
+          gh release view live >/dev/null 2>&1 || gh release create live --title "KokiRP Launcher" --notes "Download KokiRP-Launcher.exe and run it."
+          # shortcut: old files stay in the release, clear them out if it nears GitHub's 1000-file limit
+          gh release view live --json assets -q '.assets[].name' > dist/have
+          for f in dist/blobs/*; do grep -qx "$(basename "$f")" dist/have || gh release upload live "$f"; done
+          gh release upload live dist/KokiRP-Launcher.exe --clobber
+          gh release upload live dist/manifest.json --clobber # last, so players never see files that aren't up yet

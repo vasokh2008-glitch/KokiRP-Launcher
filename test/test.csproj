@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/Core.cs" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+</Project>

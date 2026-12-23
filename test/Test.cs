@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Threading.Tasks;
+using KokiRP;
+
+static class Test
+{
+    static readonly string Dir = Path.Combine(Path.GetTempPath(), "kokirp-test-" + Guid.NewGuid().ToString("N"));
+    static readonly string Web = Path.Combine(Dir, "web"), Game = Path.Combine(Dir, "my game");
+    const string Url = "http://localhost:18777/";
+
+    static void Check(bool ok, string what) { if (!ok) throw new Exception("FAILED: " + what); Console.WriteLine("ok  " + what); }
+    static string Read(string p) { p = Path.Combine(Game, p); return File.Exists(p) ? File.ReadAllText(p) : null; }
+
+    static PackFile Pack(string path, string content)
+    {
+        var blob = Path.Combine(Web, "blob");
+        File.WriteAllText(blob, content);
+        var sha = Installer.Sha256(blob);
+        File.Copy(blob, Path.Combine(Web, sha), true);
+        return new PackFile { path = path, sha256 = sha, url = Url + sha };
+    }
+
+    static async Task<bool> Throws<T>(Func<Task> f) where T : Exception { try { await f(); return false; } catch (T) { return true; } }
+
+    static void Serve()
+    {
+        var l = new HttpListener();
+        l.Prefixes.Add(Url);
+        l.Start();
+        Task.Run(() =>
+        {
+            while (true)
+            {
+                var c = l.GetContext();
+                var f = Path.Combine(Web, c.Request.Url.AbsolutePath.TrimStart('/'));
+                if (File.Exists(f)) { var b = File.ReadAllBytes(f); c.Response.OutputStream.Write(b, 0, b.Length); } else c.Response.StatusCode = 404;
+                c.Response.Close();
+            }
+        });
+    }
+
+    static async Task Run()
+    {
+        var i = new Installer((t, p) => { });
+        File.WriteAllText(Path.Combine(Game, "mine.txt"), "players own");
+        var a = Pack("mine.txt", "from pack");
+        var b = Pack("modloader/colt/colt.dff", "car v1");
+
+        await i.SyncPack(Game, new List<PackFile> { a, b });
+        Check(Read("mine.txt") == "from pack" && Read("modloader/colt/colt.dff") == "car v1", "installs files");
+        Check(Read("mine.txt.before-kokirp") == "players own", "keeps the player's own file");
+
+        File.WriteAllText(Path.Combine(Game, "modloader/colt/colt.dff"), "broken");
+        await i.SyncPack(Game, new List<PackFile> { a, b });
+        Check(Read("modloader/colt/colt.dff") == "car v1" && Read("modloader/colt/colt.dff.before-kokirp") == null, "repairs a changed file");
+
+        await i.SyncPack(Game, new List<PackFile> { Pack("modloader/colt/colt.dff", "car v2") });
+        Check(Read("modloader/colt/colt.dff") == "car v2", "updates a file");
+        Check(Read("mine.txt") == "players own" && Read("mine.txt.before-kokirp") == null, "removes a dropped file and restores the player's own");
+
+        var bad = Pack("new.txt", "x"); bad.sha256 = a.sha256;
+        Check(await Throws<PlayerException>(() => i.SyncPack(Game, new List<PackFile> { bad })) && Read("new.txt") == null, "rejects a damaged download");
+        Check(await Throws<InvalidDataException>(() => i.SyncPack(Game, new List<PackFile> { Pack("../out.txt", "x") })) && !File.Exists(Path.Combine(Dir, "out.txt")), "refuses to write outside the game folder");
+        bad.url = "http://example.com/x";
+        Check(await Throws<InvalidDataException>(() => i.SyncPack(Game, new List<PackFile> { bad })), "refuses insecure addresses");
+
+        var exe = Path.Combine(Dir, "launcher.exe");
+        File.WriteAllText(exe, "old");
+        var latest = Pack("", "new");
+        Check(await i.UpdateLauncher(exe, latest) && File.ReadAllText(exe) == "new" && !await i.UpdateLauncher(exe, latest), "updates the launcher once");
+        Check(!Installer.IsGame10US(Game), "rejects a folder without the game");
+    }
+
+    static int Main()
+    {
+        Directory.CreateDirectory(Web); Directory.CreateDirectory(Game);
+        try { Serve(); Run().GetAwaiter().GetResult(); return 0; }
+        catch (Exception e) { Console.WriteLine(e); return 1; }
+        finally { Directory.Delete(Dir, true); }
+    }
+}

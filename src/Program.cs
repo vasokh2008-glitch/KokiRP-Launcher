@@ -1,0 +1,215 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Net;
+using System.Security.Principal;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace KokiRP
+{
+    class LauncherForm : Form
+    {
+        const string ManifestUrl = "https://github.com/vasokh2008-glitch/KokiRP-Launcher/releases/download/live/manifest.json";
+        const string SampKey = @"HKEY_CURRENT_USER\Software\SAMP", OwnKey = @"HKEY_CURRENT_USER\Software\KokiRP";
+
+        static readonly Color Petrol = Color.FromArgb(0x12, 0x3C, 0x4A), Deep = Color.FromArgb(0x0C, 0x2B, 0x36),
+            Plate = Color.FromArgb(0xF6, 0xF4, 0xEC), Ink = Color.FromArgb(0x17, 0x20, 0x26),
+            Lamp = Color.FromArgb(0xFF, 0xC5, 0x2E), Mist = Color.FromArgb(0xB9, 0xD0, 0xD6);
+
+        readonly Installer installer;
+        readonly TextBox name = new TextBox();
+        readonly Label folderLabel = new Label(), status = new Label();
+        readonly Button change = new Button(), play = new Button();
+        readonly Panel bar = new Panel(), fill = new Panel();
+        readonly string manifestUrl;
+        string folder;
+        Manifest manifest;
+
+        LauncherForm(string manifestUrl)
+        {
+            this.manifestUrl = manifestUrl;
+            installer = new Installer((text, percent) => { if (InvokeRequired) BeginInvoke((Action)(() => Report(text, percent))); else Report(text, percent); });
+            folder = Registry.GetValue(OwnKey, "GameFolder", null) as string;
+
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96, 96);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Text = "KokiRP";
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            ClientSize = new Size(720, 430);
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Petrol;
+            ForeColor = Plate;
+            Font = new Font("Bahnschrift", 11);
+
+            Add(new Label { Text = "KokiRP", Font = new Font("Bahnschrift", 40, FontStyle.Bold), AutoSize = true }, 32, 20);
+
+            // The name field is a licence plate.
+            Add(new Label { Text = "Your character's name, like Koki_Beridze", ForeColor = Mist, AutoSize = true }, 40, 112);
+            var plate = new Panel { BackColor = Plate, Size = new Size(640, 92) };
+            var band = new Panel { BackColor = Color.FromArgb(0x1F, 0x4F, 0xA8), Size = new Size(44, 92) };
+            band.Controls.Add(new Label { Text = "RP", ForeColor = Plate, Font = new Font("Bahnschrift", 14, FontStyle.Bold), TextAlign = ContentAlignment.BottomCenter, Dock = DockStyle.Fill, Padding = new Padding(0, 0, 0, 8) });
+            name.BorderStyle = BorderStyle.None;
+            name.BackColor = Plate;
+            name.ForeColor = Ink;
+            name.Font = new Font("Bahnschrift", 34, FontStyle.Bold);
+            name.TextAlign = HorizontalAlignment.Center;
+            name.MaxLength = 20;
+            name.AccessibleName = "Character name";
+            name.Text = Registry.GetValue(SampKey, "PlayerName", "") as string;
+            name.SetBounds(56, 18, 572, 56);
+            plate.Controls.Add(band);
+            plate.Controls.Add(name);
+            Add(plate, 40, 140);
+
+            folderLabel.AutoEllipsis = true;
+            folderLabel.Size = new Size(500, 24);
+            folderLabel.TextAlign = ContentAlignment.MiddleLeft;
+            Add(folderLabel, 40, 256);
+            Style(change, "Change folder", Petrol, Plate);
+            change.FlatAppearance.BorderColor = Mist;
+            change.Size = new Size(130, 34);
+            change.Click += (s, e) => ChooseFolder();
+            Add(change, 550, 251);
+
+            status.ForeColor = Mist;
+            status.Size = new Size(430, 60);
+            status.TextAlign = ContentAlignment.BottomLeft;
+            Add(status, 40, 312);
+            bar.BackColor = Deep;
+            bar.Size = new Size(430, 8);
+            fill.BackColor = Lamp;
+            fill.Size = new Size(0, 8);
+            bar.Controls.Add(fill);
+            Add(bar, 40, 382);
+
+            Style(play, "Play", Lamp, Ink);
+            play.FlatAppearance.BorderSize = 0;
+            play.Font = new Font("Bahnschrift", 20, FontStyle.Bold);
+            play.Size = new Size(190, 72);
+            play.Click += (s, e) => Run();
+            Add(play, 490, 322);
+            AcceptButton = play;
+            ActiveControl = play;
+            ResumeLayout(true);
+
+            ShowFolder();
+            Load += (s, e) => CheckForUpdates();
+        }
+
+        void Add(Control c, int x, int y) { c.Location = new Point(x, y); Controls.Add(c); }
+
+        static void Style(Button b, string text, Color back, Color fore)
+        {
+            b.Text = text; b.BackColor = back; b.ForeColor = fore; b.FlatStyle = FlatStyle.Flat; b.Cursor = Cursors.Hand;
+        }
+
+        void Report(string text, int percent)
+        {
+            status.Text = text;
+            fill.Width = bar.Width * percent / 100;
+        }
+
+        void ShowFolder() { folderLabel.Text = folder ?? "Pick the folder that has your GTA San Andreas"; }
+
+        bool ChooseFolder()
+        {
+            using (var d = new FolderBrowserDialog { Description = "Pick your GTA San Andreas folder. It has gta_sa.exe inside.", SelectedPath = folder ?? "", ShowNewFolderButton = false })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return false;
+                if (!File.Exists(Path.Combine(d.SelectedPath, "gta_sa.exe"))) { Report("That folder has no gta_sa.exe. Pick the one GTA San Andreas is installed in.", 0); return false; }
+                if (!Installer.IsGame10US(d.SelectedPath)) { Report("That GTA San Andreas isn't version 1.0 US, so SA-MP can't use it. Pick a 1.0 US copy.", 0); return false; }
+                folder = d.SelectedPath;
+            }
+            Registry.SetValue(OwnKey, "GameFolder", folder);
+            ShowFolder();
+            Report("", 0);
+            return true;
+        }
+
+        async void CheckForUpdates()
+        {
+            var exe = Application.ExecutablePath;
+            await Guard(async () =>
+            {
+                try { File.Delete(exe + ".old"); } catch (Exception) { } // still closing, gone next time
+                Report("Checking for updates", 0);
+                manifest = await installer.GetManifest(manifestUrl);
+                if (await installer.UpdateLauncher(exe, manifest.launcher))
+                {
+                    Process.Start(exe);
+                    Close();
+                    return;
+                }
+                play.Text = string.IsNullOrEmpty(manifest.server) ? "Install" : "Play";
+                Report("Ready", 0);
+            });
+        }
+
+        async void Run()
+        {
+            await Guard(async () =>
+            {
+                if (!Regex.IsMatch(name.Text, @"^[A-Za-z]+_[A-Za-z]+$") || name.Text.Length < 3)
+                    throw new PlayerException("Write your name as Firstname_Lastname, letters only.");
+                if ((folder == null || !Installer.IsGame10US(folder)) && !ChooseFolder()) return;
+                if (Process.GetProcessesByName("gta_sa").Length > 0) throw new PlayerException("GTA San Andreas is still running. Close it and try again.");
+
+                manifest = await installer.GetManifest(manifestUrl);
+                if (Installer.HasOtherSamp(folder, manifest) && MessageBox.Show(this,
+                    "This folder already has a different SA-MP version. KokiRP will replace it, and servers that need the old version will stop working from this folder.\n\nTo keep both, choose No and give KokiRP its own copy of the game folder.\n\nReplace it?",
+                    "KokiRP", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                {
+                    Report("Nothing was changed.", 0);
+                    return;
+                }
+                await installer.InstallSamp(folder, manifest.samp);
+                await installer.SyncPack(folder, manifest.files);
+
+                Registry.SetValue(SampKey, "PlayerName", name.Text);
+                Registry.SetValue(SampKey, "gta_sa_exe", Path.Combine(folder, "gta_sa.exe"));
+                if (string.IsNullOrEmpty(manifest.server)) { Report("Everything is installed. The KokiRP server isn't open yet.", 100); return; }
+                if (!Regex.IsMatch(manifest.server, @"^[A-Za-z0-9.-]+:\d+$")) throw new InvalidDataException("Bad server address: " + manifest.server);
+                Process.Start(new ProcessStartInfo(Path.Combine(folder, "samp.exe"), manifest.server) { UseShellExecute = true, WorkingDirectory = folder });
+                Report("Starting the game", 100);
+            });
+        }
+
+        async System.Threading.Tasks.Task Guard(Func<System.Threading.Tasks.Task> work)
+        {
+            play.Enabled = change.Enabled = name.Enabled = false;
+            try { await work(); }
+            catch (PlayerException e) { Report(e.Message, 0); }
+            catch (UnauthorizedAccessException e)
+            {
+                if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) Report(e.Message, 0);
+                else RestartAsAdmin();
+            }
+            catch (WebException) { Report("The download stopped. Check your internet connection and try again.", 0); }
+            catch (Win32Exception e) when (e.NativeErrorCode == 1223) { Report("Windows needs your permission to install this. Try again and choose Yes.", 0); }
+            catch (Exception e) { Report(e.Message, 0); }
+            finally { if (!IsDisposed) play.Enabled = change.Enabled = name.Enabled = true; }
+        }
+
+        void RestartAsAdmin()
+        {
+            if (MessageBox.Show(this, "Windows protects this folder. Restart the launcher as administrator?", "KokiRP", MessageBoxButtons.YesNo) != DialogResult.Yes) { Report("The folder is protected, so nothing could be installed.", 0); return; }
+            try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true, Verb = "runas" }); Close(); }
+            catch (Win32Exception) { Report("The folder is protected, so nothing could be installed.", 0); }
+        }
+
+        [STAThread]
+        static void Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new LauncherForm(args.Length > 0 ? args[0] : ManifestUrl)); // the argument is for testing
+        }
+    }
+}
