@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -16,7 +17,7 @@ namespace KokiRP
 
     public class Download { public string url, sha256; }
     public class SampClient : Download { public string dllSha256; }
-    public class PackFile : Download { public string path; }
+    public class PackFile : Download { public string path, keepIfContains; }
     public class Manifest
     {
         public string server;
@@ -83,6 +84,12 @@ namespace KokiRP
             return File.Exists(file) && Sha256(file) == sha256;
         }
 
+        // Finds plain and UTF-16 text in a program file.
+        static bool Contains(string file, string text)
+        {
+            return File.Exists(file) && File.ReadAllText(file, Encoding.GetEncoding(28591)).Replace("\0", "").IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         public static bool HasOtherSamp(string folder, Manifest m)
         {
             var dll = Path.Combine(folder, "samp.dll");
@@ -119,6 +126,7 @@ namespace KokiRP
                 var target = Inside(root, file.path);
                 report("Checking files", 100 * i / files.Count);
                 if (await Task.Run(() => Matches(target, file.sha256))) continue;
+                if (file.keepIfContains != null && !ours.Contains(file.path) && Contains(target, file.keepIfContains)) continue;
 
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
                 var part = target + ".part";

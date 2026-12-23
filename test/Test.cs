@@ -67,6 +67,17 @@ static class Test
         bad.url = "http://example.com/x";
         Check(await Throws<InvalidDataException>(() => i.SyncPack(Game, new List<PackFile> { bad })), "refuses insecure addresses");
 
+        var loader = Pack("vorbisFile.dll", "our loader *.asi"); loader.keepIfContains = ".asi";
+        var pack = new List<PackFile> { loader };
+        File.WriteAllText(Path.Combine(Game, "vorbisFile.dll"), "their loader *\0.\0a\0s\0i\0");
+        await i.SyncPack(Game, pack);
+        Check(Read("vorbisFile.dll").StartsWith("their"), "keeps a mod loader the player already has");
+        File.WriteAllText(Path.Combine(Game, "vorbisFile.dll"), "plain GTA sound file");
+        await i.SyncPack(Game, pack);
+        Check(Read("vorbisFile.dll").StartsWith("our") && Read("vorbisFile.dll.before-kokirp") == "plain GTA sound file", "adds the mod loader to a clean game");
+        await i.SyncPack(Game, new List<PackFile> { Pack("vorbisFile.dll", "our loader 2 *.asi") });
+        Check(Read("vorbisFile.dll") == "our loader 2 *.asi", "updates its own mod loader");
+
         var exe = Path.Combine(Dir, "launcher.exe");
         File.WriteAllText(exe, "old");
         var latest = Pack("", "new");

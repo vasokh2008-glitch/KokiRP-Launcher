@@ -16,11 +16,13 @@ def publish(file):
 
 
 manifest = json.loads((root / "config.json").read_text("utf-8"))
+keep = manifest.pop("keepIfContains")
 manifest["launcher"] = publish(exe)
 manifest["files"] = [
-    {"path": f.relative_to(root / "pack").as_posix(), **publish(f)}
+    {"path": path, **publish(f), **({"keepIfContains": keep[path]} if path in keep else {})}
     for f in sorted((root / "pack").rglob("*"))
     if f.is_file() and f.name != ".gitkeep"
+    for path in [f.relative_to(root / "pack").as_posix()]
 ]
 shutil.copyfile(exe, out / "KokiRP-Launcher.exe")
 (out / "manifest.json").write_text(json.dumps(manifest, indent=1), "utf-8")
