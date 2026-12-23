@@ -148,21 +148,24 @@ namespace KokiRP
 
         async void CheckForUpdates()
         {
-            var exe = Application.ExecutablePath;
             await Guard(async () =>
             {
-                try { File.Delete(exe + ".old"); } catch (Exception) { } // still closing, gone next time
-                Report("Checking for updates", 0);
-                manifest = await installer.GetManifest(manifestUrl);
-                if (await installer.UpdateLauncher(exe, manifest.launcher))
-                {
-                    Process.Start(exe);
-                    Close();
-                    return;
-                }
+                try { File.Delete(Application.ExecutablePath + ".old"); } catch (Exception) { } // still closing, gone next time
+                if (await Refresh()) return;
                 if (address.Text.Trim() == "") address.Text = manifest.server;
                 Report("Ready", 0);
             });
+        }
+
+        // Gets the latest file list. Returns true when a newer launcher has taken over and this one is closing.
+        async System.Threading.Tasks.Task<bool> Refresh()
+        {
+            Report("Checking for updates", 0);
+            manifest = await installer.GetManifest(manifestUrl);
+            if (!await installer.UpdateLauncher(Application.ExecutablePath, manifest.launcher)) return false;
+            Process.Start(Application.ExecutablePath);
+            Close();
+            return true;
         }
 
         async void Run()
@@ -175,7 +178,10 @@ namespace KokiRP
                 if ((folder == null || !Installer.IsGame10US(folder)) && !ChooseFolder()) return;
                 if (Process.GetProcessesByName("gta_sa").Length > 0) throw new PlayerException("GTA San Andreas is still running. Close it and try again.");
 
-                manifest = await installer.GetManifest(manifestUrl);
+                Registry.SetValue(SampKey, "PlayerName", name.Text);
+                Registry.SetValue(OwnKey, "Server", server ?? "");
+                // Also here, because the launcher may have been open since before an update.
+                if (await Refresh()) return;
                 if (Installer.HasOtherSamp(folder, manifest) && MessageBox.Show(this,
                     "This folder already has a different SA-MP version. KokiRP will replace it, and servers that need the old version will stop working from this folder.\n\nTo keep both, choose No and give KokiRP its own copy of the game folder.\n\nReplace it?",
                     "KokiRP", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -186,9 +192,7 @@ namespace KokiRP
                 await installer.InstallSamp(folder, manifest.samp);
                 await installer.SyncPack(folder, manifest.files);
 
-                Registry.SetValue(SampKey, "PlayerName", name.Text);
                 Registry.SetValue(SampKey, "gta_sa_exe", Path.Combine(folder, "gta_sa.exe"));
-                Registry.SetValue(OwnKey, "Server", server ?? "");
                 if (server == null) { Report("Everything is installed. To play, paste the server address you were given.", 100); return; }
                 Process.Start(new ProcessStartInfo(Path.Combine(folder, "samp.exe"), server) { UseShellExecute = true, WorkingDirectory = folder });
                 Report("Starting the game", 100);
