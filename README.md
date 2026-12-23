@@ -8,7 +8,7 @@ Push to `main`. Players get the change the next time they start the launcher.
 
 - **Mods and cars:** put files in `pack/` the way they sit in the GTA folder. `pack/modloader/colt/colt.dff` lands in `modloader/colt/colt.dff`. Files over 100 MB don't fit on GitHub this way.
 - **Removing a file:** delete it from `pack/`. The launcher removes it for players and puts back any file it replaced.
-- **Server address:** `server` in `config.json`, like `203.0.113.5:7777`. While it is empty, the launcher installs everything but doesn't join.
+- **Server address:** players paste it into the launcher once and it is remembered on their PC. Send it to them privately. `server` in `config.json` would fill it in for everyone, but it is public, so keep it empty while the server runs on a home connection.
 - **SA-MP version:** `samp` in `config.json`. SA-MP's licence forbids sharing its files, so the launcher runs the original installer from a mirror and checks its hash.
 
 This repository must be public, or players can't download from it. Never put GTA's own files, passwords or the server scripts here.

@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
-using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
@@ -60,6 +60,15 @@ namespace KokiRP
                 f.Position = offset;
                 return f.Read(b, 0, 4) == 4 && BitConverter.ToUInt32(b, 0) == 0x94BF;
             }
+        }
+
+        // Goes on samp.exe's command line, so only a plain host and port get through.
+        public static string ServerAddress(string text)
+        {
+            var m = Regex.Match(text.Trim(), @"^([A-Za-z0-9][A-Za-z0-9.-]*)(?::(\d{1,5}))?\z");
+            var port = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 7777;
+            if (!m.Success || port < 1 || port > 65535) throw new PlayerException("That server address doesn't look right. It should be like 203.0.113.5:7777.");
+            return m.Groups[1].Value + ":" + port;
         }
 
         public static string Sha256(string file)

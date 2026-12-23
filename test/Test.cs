@@ -71,6 +71,9 @@ static class Test
         File.WriteAllText(exe, "old");
         var latest = Pack("", "new");
         Check(await i.UpdateLauncher(exe, latest) && File.ReadAllText(exe) == "new" && !await i.UpdateLauncher(exe, latest), "updates the launcher once");
+        Check(Installer.ServerAddress(" 127.0.0.1 ") == "127.0.0.1:7777" && Installer.ServerAddress("play.example.com:7000") == "play.example.com:7000", "reads server addresses");
+        foreach (var x in new[] { "", "1.2.3.4:99999", "1.2.3.4 -c", "-h", "1.2.3.4:7777\"" })
+            Check(await Throws<PlayerException>(() => { Installer.ServerAddress(x); return Task.FromResult(0); }), "refuses server address '" + x + "'");
         Check(!Installer.IsGame10US(Game), "rejects a folder without the game");
     }
 

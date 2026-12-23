@@ -21,7 +21,7 @@ namespace KokiRP
             Lamp = Color.FromArgb(0xFF, 0xC5, 0x2E), Mist = Color.FromArgb(0xB9, 0xD0, 0xD6);
 
         readonly Installer installer;
-        readonly TextBox name = new TextBox();
+        readonly TextBox name = new TextBox(), address = new TextBox();
         readonly Label folderLabel = new Label(), status = new Label();
         readonly Button change = new Button(), play = new Button();
         readonly Panel bar = new Panel(), fill = new Panel();
@@ -40,7 +40,7 @@ namespace KokiRP
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "KokiRP";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            ClientSize = new Size(720, 430);
+            ClientSize = new Size(720, 480);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -68,38 +68,49 @@ namespace KokiRP
             plate.Controls.Add(name);
             Add(plate, 40, 140);
 
+            Add(new Label { Text = "Server address", ForeColor = Mist, AutoSize = true }, 40, 258);
+            address.BorderStyle = BorderStyle.FixedSingle;
+            address.BackColor = Deep;
+            address.ForeColor = Plate;
+            address.AccessibleName = "Server address";
+            address.Text = Registry.GetValue(OwnKey, "Server", "") as string;
+            address.Size = new Size(500, 28);
+            address.TextChanged += (s, e) => ShowAction();
+            Add(address, 180, 254);
+
             folderLabel.AutoEllipsis = true;
             folderLabel.Size = new Size(500, 24);
             folderLabel.TextAlign = ContentAlignment.MiddleLeft;
-            Add(folderLabel, 40, 256);
+            Add(folderLabel, 40, 304);
             Style(change, "Change folder", Petrol, Plate);
             change.FlatAppearance.BorderColor = Mist;
             change.Size = new Size(130, 34);
             change.Click += (s, e) => ChooseFolder();
-            Add(change, 550, 251);
+            Add(change, 550, 299);
 
             status.ForeColor = Mist;
             status.Size = new Size(430, 60);
             status.TextAlign = ContentAlignment.BottomLeft;
-            Add(status, 40, 312);
+            Add(status, 40, 362);
             bar.BackColor = Deep;
             bar.Size = new Size(430, 8);
             fill.BackColor = Lamp;
             fill.Size = new Size(0, 8);
             bar.Controls.Add(fill);
-            Add(bar, 40, 382);
+            Add(bar, 40, 432);
 
             Style(play, "Play", Lamp, Ink);
             play.FlatAppearance.BorderSize = 0;
             play.Font = new Font("Bahnschrift", 20, FontStyle.Bold);
             play.Size = new Size(190, 72);
             play.Click += (s, e) => Run();
-            Add(play, 490, 322);
+            Add(play, 490, 372);
             AcceptButton = play;
             ActiveControl = play;
             ResumeLayout(true);
 
             ShowFolder();
+            ShowAction();
             Load += (s, e) => CheckForUpdates();
         }
 
@@ -117,6 +128,8 @@ namespace KokiRP
         }
 
         void ShowFolder() { folderLabel.Text = folder ?? "Pick the folder that has your GTA San Andreas"; }
+
+        void ShowAction() { play.Text = address.Text.Trim() == "" ? "Install" : "Play"; }
 
         bool ChooseFolder()
         {
@@ -147,7 +160,7 @@ namespace KokiRP
                     Close();
                     return;
                 }
-                play.Text = string.IsNullOrEmpty(manifest.server) ? "Install" : "Play";
+                if (address.Text.Trim() == "") address.Text = manifest.server;
                 Report("Ready", 0);
             });
         }
@@ -158,6 +171,7 @@ namespace KokiRP
             {
                 if (!Regex.IsMatch(name.Text, @"^[A-Za-z]+_[A-Za-z]+$") || name.Text.Length < 3)
                     throw new PlayerException("Write your name as Firstname_Lastname, letters only.");
+                var server = address.Text.Trim() == "" ? null : Installer.ServerAddress(address.Text);
                 if ((folder == null || !Installer.IsGame10US(folder)) && !ChooseFolder()) return;
                 if (Process.GetProcessesByName("gta_sa").Length > 0) throw new PlayerException("GTA San Andreas is still running. Close it and try again.");
 
@@ -174,16 +188,16 @@ namespace KokiRP
 
                 Registry.SetValue(SampKey, "PlayerName", name.Text);
                 Registry.SetValue(SampKey, "gta_sa_exe", Path.Combine(folder, "gta_sa.exe"));
-                if (string.IsNullOrEmpty(manifest.server)) { Report("Everything is installed. The KokiRP server isn't open yet.", 100); return; }
-                if (!Regex.IsMatch(manifest.server, @"^[A-Za-z0-9.-]+:\d+$")) throw new InvalidDataException("Bad server address: " + manifest.server);
-                Process.Start(new ProcessStartInfo(Path.Combine(folder, "samp.exe"), manifest.server) { UseShellExecute = true, WorkingDirectory = folder });
+                Registry.SetValue(OwnKey, "Server", server ?? "");
+                if (server == null) { Report("Everything is installed. To play, paste the server address you were given.", 100); return; }
+                Process.Start(new ProcessStartInfo(Path.Combine(folder, "samp.exe"), server) { UseShellExecute = true, WorkingDirectory = folder });
                 Report("Starting the game", 100);
             });
         }
 
         async System.Threading.Tasks.Task Guard(Func<System.Threading.Tasks.Task> work)
         {
-            play.Enabled = change.Enabled = name.Enabled = false;
+            play.Enabled = change.Enabled = name.Enabled = address.Enabled = false;
             try { await work(); }
             catch (PlayerException e) { Report(e.Message, 0); }
             catch (UnauthorizedAccessException e)
@@ -194,7 +208,7 @@ namespace KokiRP
             catch (WebException) { Report("The download stopped. Check your internet connection and try again.", 0); }
             catch (Win32Exception e) when (e.NativeErrorCode == 1223) { Report("Windows needs your permission to install this. Try again and choose Yes.", 0); }
             catch (Exception e) { Report(e.Message, 0); }
-            finally { if (!IsDisposed) play.Enabled = change.Enabled = name.Enabled = true; }
+            finally { if (!IsDisposed) play.Enabled = change.Enabled = name.Enabled = address.Enabled = true; }
         }
 
         void RestartAsAdmin()
