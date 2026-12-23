@@ -168,6 +168,31 @@ namespace KokiRP
             return true;
         }
 
+        // A crash can leave GTA running with no window. Returns true when no game is left running.
+        bool CloseGame()
+        {
+            if (Process.GetProcessesByName("gta_sa").Length == 0) return true;
+            if (MessageBox.Show(this, "GTA San Andreas is still running. After a crash it can stay open without a window.\n\nClose it now? If you're playing in another window, choose No.",
+                "KokiRP", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            {
+                Report("GTA San Andreas is still running. Close it and try again.", 0);
+                return false;
+            }
+            foreach (var p in Process.GetProcessesByName("gta_sa"))
+                using (p)
+                {
+                    try { p.Kill(); }
+                    catch (InvalidOperationException) { } // closed by itself meanwhile
+                    catch (Win32Exception) // the game runs as administrator, so closing it needs that too
+                    {
+                        using (var k = Process.Start(new ProcessStartInfo("taskkill", "/F /PID " + p.Id) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden })) k.WaitForExit(10000);
+                    }
+                }
+            for (var i = 0; i < 20 && Process.GetProcessesByName("gta_sa").Length > 0; i++) System.Threading.Thread.Sleep(250);
+            if (Process.GetProcessesByName("gta_sa").Length > 0) throw new PlayerException("Windows couldn't close GTA San Andreas. Restart your PC and try again.");
+            return true;
+        }
+
         async void Run()
         {
             await Guard(async () =>
@@ -176,7 +201,7 @@ namespace KokiRP
                     throw new PlayerException("Write your name as Firstname_Lastname, letters only.");
                 var server = address.Text.Trim() == "" ? null : Installer.ServerAddress(address.Text);
                 if ((folder == null || !Installer.IsGame10US(folder)) && !ChooseFolder()) return;
-                if (Process.GetProcessesByName("gta_sa").Length > 0) throw new PlayerException("GTA San Andreas is still running. Close it and try again.");
+                if (!CloseGame()) return;
 
                 Registry.SetValue(SampKey, "PlayerName", name.Text);
                 Registry.SetValue(OwnKey, "Server", server ?? "");
@@ -210,7 +235,7 @@ namespace KokiRP
                 else RestartAsAdmin();
             }
             catch (WebException) { Report("The download stopped. Check your internet connection and try again.", 0); }
-            catch (Win32Exception e) when (e.NativeErrorCode == 1223) { Report("Windows needs your permission to install this. Try again and choose Yes.", 0); }
+            catch (Win32Exception e) when (e.NativeErrorCode == 1223) { Report("Windows needs your permission for this. Try again and choose Yes.", 0); }
             catch (Exception e) { Report(e.Message, 0); }
             finally { if (!IsDisposed) play.Enabled = change.Enabled = name.Enabled = address.Enabled = true; }
         }
